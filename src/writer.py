@@ -18,7 +18,7 @@ from images import normalize_to_median_width
 from pypdf import PdfWriter
 
 
-def make_pdf(images: list[Path], pdf_path: Path, comments_pdf: str):
+def make_pdf(images: list[Path], pdf_path: Path, extra_pages: list[str]):
     if not images:
         return
     norm_imgs = normalize_to_median_width(images)
@@ -28,7 +28,10 @@ def make_pdf(images: list[Path], pdf_path: Path, comments_pdf: str):
     merger = PdfWriter()
 
     merger.append(pdf_path)
-    merger.append(comments_pdf)
+
+    for extra_pdf in extra_pages:
+        if extra_pdf is not None:
+            merger.append(extra_pdf)
 
     with open(pdf_path, "wb") as output:
         merger.write(output)

@@ -4,7 +4,11 @@ import asyncio
 VALID_EXTS = (".jpg", ".jpeg", ".png", ".webp")
 
 import logging
+
 logger = logging.getLogger(__name__)
+
+from stats.StatsEntry import StatsEntry
+
 
 class SiteConfig:
     def __init__(self):
@@ -13,15 +17,52 @@ class SiteConfig:
         self.base_url = ""
         self.comments_wrapper = None
         self.images_wrapper = None
-        pass
+        self.stats: list[StatsEntry] = []
 
     async def get_chapters(self, start, end, browser=None, manga_url=""):
         """
         Get a list of chapter links given start and end numbers
         """
         return []
-    
-    async def get_comments(self, page, browser):
+
+    async def get_stats(self, browser, chap_dir, logfile=None):
+        """
+        Make page for stats info
+        """
+
+        with open(logfile, "r") as file:
+            logfile_content = file.read()
+            self.stats += [
+                StatsEntry(type=StatsEntry.TYPE_HEADING2, content="Logging"),
+                StatsEntry(type=StatsEntry.TYPE_CODE, content=logfile_content),
+            ]
+
+        html_content = ""
+        for item in self.stats:
+            html_content += item.to_html()
+        with open("./src/stats/StatsTemplate.html", "r") as file:
+            template_file = file.read()
+        html = template_file.format(content=html_content)
+
+        # use playwright to do the dirty work lol
+        page = await browser.new_page()
+
+        await page.set_content(
+            html,
+            wait_until="networkidle",
+        )
+
+        export_path = chap_dir / "stats.pdf"
+        await page.pdf(
+            path=export_path,
+            print_background=True,
+        )
+
+        await page.close()
+
+        return export_path
+
+    async def get_comments(self, page, browser, chap_dir):
         """
         Export only the comments section while preserving site styling.
         """
@@ -35,28 +76,17 @@ class SiteConfig:
         while retries < 4:
             try:
                 await pdf_page.goto(page.url, wait_until="networkidle")
-                retries = 4
+                break
             except Exception as e:
                 retries += 1
-                logger.error("Error loading comments page, sleeping and trying again:\n{}".format(e))
+                logger.error(
+                    "Error loading comments page, sleeping and trying again:\n{}".format(
+                        e
+                    )
+                )
                 await asyncio.sleep(60)
 
         try:
-            # await pdf_page.evaluate(
-            #     f"""
-            #     (selector) => {{
-            #         const target = document.querySelector(selector);
-
-            #         if (!target) {{
-            #             throw new Error("Target element not found");
-            #         }}
-
-            #         document.body.innerHTML = '';
-            #         document.body.appendChild(target.cloneNode(true));
-            #     }}
-            #     """,
-            #     self.comments_wrapper,
-            # )
             await pdf_page.evaluate(
                 """
                 (selector) => {
@@ -81,12 +111,14 @@ class SiteConfig:
                 """,
                 self.comments_wrapper,
             )
-        except:
+        except Exception as e:
             logger.debug(pdf_page.locator(self.comments_wrapper))
             logger.debug(await pdf_page.locator(self.comments_wrapper).count())
             pass
 
-        export_path = "exports/temp_comments.pdf"
+        comments_wrapper_count = await pdf_page.locator(self.comments_wrapper).count()
+
+        export_path = chap_dir / "comments.pdf"
 
         await pdf_page.pdf(
             path=export_path,
@@ -94,6 +126,19 @@ class SiteConfig:
         )
 
         await pdf_page.close()
+
+        self.stats += [
+            StatsEntry(type=StatsEntry.TYPE_HEADING2, content="Comments Stats"),
+            StatsEntry(
+                type=StatsEntry.TYPE_TABLE,
+                content=[
+                    ["Stat", "Detail"],
+                    ["Retry Count", retries],
+                    ["Comment Selector", self.comments_wrapper],
+                    ["Found Comments", comments_wrapper_count],
+                ],
+            ),
+        ]
 
         return export_path
 
@@ -105,12 +150,9 @@ class SiteConfig:
 
         # # img_elements = await image_area.locator("img").all()
         # img_elements = await page.query_selector_all("img")
+
         output = []
-        image_area = (
-            page.locator(self.images_wrapper)
-            if self.images_wrapper
-            else page
-        )
+        image_area = page.locator(self.images_wrapper) if self.images_wrapper else page
 
         with open("./debug/page-content-get-images.html", "w+") as file:
             content = await page.content()
@@ -148,6 +190,23 @@ class SiteConfig:
                 output.append(abs_url)
                 seen.add(abs_url)
 
+        self.stats += [
+            StatsEntry(type=StatsEntry.TYPE_HEADING2, content="Images Stats"),
+            StatsEntry(
+                type=StatsEntry.TYPE_TABLE,
+                content=[
+                    ["Stat", "Detail"],
+                    ["Image Wrapper Selector", self.images_wrapper],
+                    ["Detected Images", len(img_elements)],
+                    ["Accepted Images", len(output)],
+                    ["Ignore Classes", ", ".join(self.ignore_classes)],
+                    ["Ignore Patterns", ", ".join(self.ignore_patterns)],
+                ]
+                + [[f"Image[{i}]", url] for i, url in enumerate(output)],
+            ),
+        ]
+
         return output
 
-
+    def clear_stats(self):
+        self.stats = []

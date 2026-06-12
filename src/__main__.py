@@ -7,6 +7,7 @@ import datetime
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
+import shutil
 import img2pdf
 from PIL import Image
 from playwright.async_api import async_playwright, TimeoutError as PWTimeout
@@ -18,6 +19,7 @@ from downloader import download_chapter
 from writer import make_pdf
 
 
+from logger_helper import add_temp_file_handler, remove_temp_file_handler
 
 import logging
 logger = logging.getLogger(__name__)
@@ -30,6 +32,7 @@ logging.getLogger("asyncio").setLevel(logging.ERROR)
 async def process_queue(browser, queue, out_base, max_retries, metadata, site_config: SiteConfig):
     failed_next = []
     while queue:
+
         item = queue.pop(0)
         chap_url, chap_num, retries, alternates = item
 
@@ -38,11 +41,14 @@ async def process_queue(browser, queue, out_base, max_retries, metadata, site_co
         chap_dir = out_base / f"chapter_{padded}"
         chap_dir.mkdir(exist_ok=True)
 
-        images, comments_pdf = await download_chapter(browser, chap_url, chap_dir, site_config, alternates)
+        logfile = chap_dir / "logging.log"
+        handler = add_temp_file_handler(logfile)
+
+        images, extra_pages = await download_chapter(browser, chap_url, chap_dir, site_config, alternates, logfile=logfile)
 
         if images:
             pdf_file = out_base / f"chapter_{padded}.pdf"
-            make_pdf(images, pdf_file, comments_pdf)
+            make_pdf(images, pdf_file, extra_pages)
             metadata["downloaded_chapters"].append(padded)
         else:
             if retries < max_retries:
@@ -50,14 +56,17 @@ async def process_queue(browser, queue, out_base, max_retries, metadata, site_co
             else:
                 metadata["failed_chapters"].append(padded)
 
-        if comments_pdf:
-            pass
+        # clean up chapter dir & temp logger at end
+        shutil.rmtree(chap_dir)
+        remove_temp_file_handler(handler)
+
         metadata["chapter_attempts"].append({
             "chap_url": chap_url,
             "chap_num": padded,
             "url": chap_url,
             "attempt": retries
         })
+
 
     return failed_next
 
