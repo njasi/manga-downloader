@@ -12,13 +12,25 @@ from PIL import Image
 from playwright.async_api import async_playwright, TimeoutError as PWTimeout
 import statistics
 
+
 from images import normalize_to_median_width
 
+from pypdf import PdfWriter
 
 
-def make_pdf(images: list[Path], pdf_path: Path):
+def make_pdf(images: list[Path], pdf_path: Path, comments_pdf: str):
     if not images:
         return
     norm_imgs = normalize_to_median_width(images)
     with open(pdf_path, "wb") as f:
         f.write(img2pdf.convert([str(p) for p in sorted(norm_imgs) if p.exists()]))
+
+    merger = PdfWriter()
+
+    merger.append(pdf_path)
+    merger.append(comments_pdf)
+
+    with open(pdf_path, "wb") as output:
+        merger.write(output)
+
+    merger.close()
