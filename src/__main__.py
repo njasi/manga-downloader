@@ -27,6 +27,7 @@ logging.basicConfig(level=logging.DEBUG, format="%(asctime)s - %(name)s - %(leve
 logging.getLogger("urllib3").setLevel(logging.ERROR)
 logging.getLogger("img2pdf").setLevel(logging.ERROR)
 logging.getLogger("asyncio").setLevel(logging.ERROR)
+logging.getLogger("PIL.Image").setLevel(logging.ERROR)
 
 
 async def process_queue(browser, queue, out_base, max_retries, metadata, site_config: SiteConfig):
@@ -59,7 +60,7 @@ async def process_queue(browser, queue, out_base, max_retries, metadata, site_co
         # clean up chapter dir & temp logger at end
         shutil.rmtree(chap_dir)
         remove_temp_file_handler(handler)
-
+        site_config.clear_stats()
         metadata["chapter_attempts"].append({
             "chap_url": chap_url,
             "chap_num": padded,

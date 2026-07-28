@@ -62,7 +62,7 @@ class SiteConfig:
 
         return export_path
 
-    async def get_comments(self, page, browser, chap_dir):
+    async def get_comments(self, page, pdf_page, chap_dir, goto=True):
         """
         Export only the comments section while preserving site styling.
         """
@@ -70,21 +70,22 @@ class SiteConfig:
         if self.comments_wrapper is None:
             return None
 
-        pdf_page = await browser.new_page()
-
         retries = 0
-        while retries < 4:
-            try:
-                await pdf_page.goto(page.url, wait_until="networkidle")
-                break
-            except Exception as e:
-                retries += 1
-                logger.error(
-                    "Error loading comments page, sleeping and trying again:\n{}".format(
-                        e
+        if goto:
+            while retries < 4:
+                try:
+                    await pdf_page.goto(page.url, wait_until="networkidle")
+                    break
+                except Exception as e:
+                    retries += 1
+                    logger.error(
+                        "Error loading comments page, sleeping and trying again:\n{}".format(
+                            e
+                        )
                     )
-                )
-                await asyncio.sleep(60)
+                    await asyncio.sleep(60)
+
+        print("testing???")
 
         try:
             await pdf_page.evaluate(
@@ -120,10 +121,14 @@ class SiteConfig:
 
         export_path = chap_dir / "comments.pdf"
 
+        print("taking screenshot")
+        await pdf_page.screenshot(path="./debug/export_pdf_slow.png")
+        print("exporting comments pdf to ", export_path)
         await pdf_page.pdf(
             path=export_path,
             print_background=True,
         )
+        print("exported")
 
         await pdf_page.close()
 
@@ -135,7 +140,7 @@ class SiteConfig:
                     ["Stat", "Detail"],
                     ["Retry Count", retries],
                     ["Comment Selector", self.comments_wrapper],
-                    ["Found Comments", comments_wrapper_count],
+                    ["Found Comments Wrapper", comments_wrapper_count >= 1],
                 ],
             ),
         ]

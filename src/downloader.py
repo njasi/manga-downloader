@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 CONCURRENT_DOWNLOADS = 6
 
 
-async def fetch_image_bytes(page, img_url, navigate=True, fetch_method=None):
+async def fetch_image_bytes(page, img_url, navigate=False, fetch_method=None):
     if img_url is None:
         return None
 
@@ -27,8 +27,10 @@ async def fetch_image_bytes(page, img_url, navigate=True, fetch_method=None):
         logger.debug(f"fetching ({fetch_method}) {img_url}")
 
         if fetch_method is None or fetch_method == "page_eval":
+            logger.debug("test")
             if navigate:
                 await page.goto(img_url, wait_until="networkidle", timeout=15000)
+            await page.screenshot(path="./debug/test_fetch_direct.png")
             data = await page.evaluate(
                 """async (url) => {
                     const r = await fetch(url);
@@ -41,6 +43,7 @@ async def fetch_image_bytes(page, img_url, navigate=True, fetch_method=None):
         elif fetch_method == "direct-request":
             return requests.get(img_url).content
     except PWTimeout:
+        logger.error(f"Failed to fetch {img_url}: Playwright timeout...")
         return None
     except Exception as e:
         logger.error(f"Failed to fetch {img_url}: {e}")
@@ -48,7 +51,7 @@ async def fetch_image_bytes(page, img_url, navigate=True, fetch_method=None):
 
 
 async def download_chapter(browser, chapter_url, chap_dir, site_config, alternates=[], logfile = None):
-    ctxt = await browser.new_context(viewport={"width": 968, "height": 1920})
+    ctxt = await browser.new_context(viewport={"width": 968 * 2, "height": 1920 * 2})
     page = await ctxt.new_page()
 
     site_config.stats += [
@@ -108,7 +111,8 @@ async def download_chapter(browser, chapter_url, chap_dir, site_config, alternat
                     p2, url, fetch_method=site_config.fetch_method
                 )
                 if not data:
-                    return
+                    logger.warning(f"No bytes returned for image {url}")
+
                 ext = os.path.splitext(urlparse(url).path)[1] or ".jpg"
                 raw_path = chap_dir / f"{idx:03d}_raw{ext}"
                 with open(raw_path, "wb") as f:
@@ -129,7 +133,9 @@ async def download_chapter(browser, chapter_url, chap_dir, site_config, alternat
     # Generate extra content pages
     extra_pages = []
 
-    comments_pdf = await site_config.get_comments(page, browser, chap_dir)
+
+    pdf_page = await browser.new_page()
+    comments_pdf = await site_config.get_comments(page, pdf_page, chap_dir)
     stats_pdf = await site_config.get_stats(browser, chap_dir, logfile=logfile)
 
     if comments_pdf is not None:

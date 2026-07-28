@@ -29,22 +29,29 @@ class ComixConfig(SiteConfig):
 
         page = await browser.new_page()
         await page.goto(manga_url, wait_until="networkidle")
-        await asyncio.sleep(2)
+        await asyncio.sleep(10)
+
+        with open("./debug/chapters.html", "w+") as file:
+            file.write(await page.content())
+
+        print(manga_url)
 
         chapters_overall = await self._collect_chapters(page)
 
         chapters_by_provider = defaultdict(list)
-
+        print("Overall chapters:\t", chapters_overall)
         for chapter in chapters_overall:
             chapters_by_provider[chapter["provider"]].append(chapter)
 
         provider_stats = {}
 
         for provider, chapters in chapters_by_provider.items():
+            print(provider, chapter)
             provider_stats[provider] = {
                 "count": len(chapters),
                 "likes": sum(ch["likes"] for ch in chapters),
             }
+
 
         primary_provider = max(
             provider_stats.items(),
@@ -93,6 +100,9 @@ class ComixConfig(SiteConfig):
         chapter_items = []
         while True:
             items = await page.locator(".mchap-item").all()
+            await page.screenshot(path="./debug/comix_chapters_test.png")
+                
+            print("mchap:", items)
             for item in items:
                 likes = item.locator(".mchap-row__likes")
                 chapter = item.locator(".mchap-row__ch")
@@ -185,7 +195,7 @@ class ComixConfig(SiteConfig):
         if await reader_controls_backdrop.count() > 0:
             await reader_controls_backdrop.evaluate("el=>el.click()")
 
-        await page.screenshot(path="./debug/test.png")
+        await page.screenshot(path="./debug/comix_test.png")
         await page.evaluate('document.getElementsByClassName("rpage-bottombar__settings")[2].click()')
         await page.evaluate("document.getElementsByClassName('rpage-settings__tab')[1].click()")
         await page.evaluate('document.getElementsByClassName("rpage-opt")[1].click()')
