@@ -1,4 +1,7 @@
+certifi==2026.5.20
+charset-normalizer==3.4.7
 greenlet==3.5.1
+idna==3.18
 img2pdf==0.6.3
 lxml==6.1.1
 packaging==26.2
@@ -6,4 +9,7 @@ pikepdf==10.7.2
 pillow==12.2.0
 playwright==1.60.0
 pyee==13.0.1
+pypdf==6.13.1
+requests==2.34.2
 typing_extensions==4.15.0
+urllib3==2.7.0
